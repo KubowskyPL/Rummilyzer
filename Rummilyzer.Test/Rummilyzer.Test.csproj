@@ -15,7 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Rummilyzer.Console\Rummilyzer.Console.csproj" />
+    <ProjectReference Include="..\Rummilyzer.Core\Rummilyzer.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

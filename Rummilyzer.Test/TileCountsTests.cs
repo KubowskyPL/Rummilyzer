@@ -132,6 +132,7 @@ public class TileCountsTests
     [InlineData("1R 2B 3R")]
     [InlineData("12R 13R 1R")]
     [InlineData("1R 1R 2R")]
+    [InlineData("1R 1R 2R 2R 3R 3R")]
     [InlineData("1R 2R 3R J")]
     public void IsValidRun_ReturnsFalseForInvalidRun(string text)
     {
@@ -171,5 +172,32 @@ public class TileCountsTests
 
         Assert.False(counts.IsValidRun());
         Assert.False(counts.IsValidGroup());
+    }
+
+    [Fact]
+    public void EqualTileCounts_AreEqual()
+    {
+        TileCounts first = TileCountsTextConverter.Parse("1R 1R 2B J");
+        TileCounts second = TileCountsTextConverter.Parse("J 2B 1R 1R");
+
+        Assert.True(first.Equals(second));
+    }
+
+    [Fact]
+    public void EqualTileCounts_HaveEqualHashCodes()
+    {
+        TileCounts first = TileCountsTextConverter.Parse("1R 1R 2B J");
+        TileCounts second = TileCountsTextConverter.Parse("J 2B 1R 1R");
+
+        Assert.Equal(first.GetHashCode(), second.GetHashCode());
+    }
+
+    [Fact]
+    public void DifferentTileCounts_AreNotEqual()
+    {
+        TileCounts first = TileCountsTextConverter.Parse("1R 2B");
+        TileCounts second = TileCountsTextConverter.Parse("1R 3B");
+
+        Assert.False(first.Equals(second));
     }
 }

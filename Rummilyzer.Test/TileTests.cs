@@ -53,4 +53,21 @@ public class TileTests
 
         Assert.Equal("J", joker.ToString());
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(14)]
+    public void Constructor_NumberOutsideOneToThirteen_Throws(int number)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Tile(TileColor.Red, number));
+    }
+
+    [Fact]
+    public void JokersWithDifferentColorAndNumber_AreEqual()
+    {
+        var first = new Tile(TileColor.Red, 1, true);
+        var second = new Tile(TileColor.Orange, 13, true);
+
+        Assert.Equal(first, second);
+    }
 }

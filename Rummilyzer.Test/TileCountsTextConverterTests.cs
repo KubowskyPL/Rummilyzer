@@ -46,6 +46,24 @@ public class TileCountsTextConverterTests
         Assert.Equal(string.Empty, TileCountsTextConverter.Format(counts));
     }
 
+    [Fact]
+    public void ParseFormatParse_PreservesAllTileCounts()
+    {
+        TileCounts original = TileCountsTextConverter.Parse("J 1R 1R 13O 5B 5B 7K J");
+        string formatted = TileCountsTextConverter.Format(original);
+        TileCounts roundTripped = TileCountsTextConverter.Parse(formatted);
+
+        Assert.Equal(original.Total(), roundTripped.Total());
+        Assert.Equal(original.JokerCount, roundTripped.JokerCount);
+        for (int color = 0; color < 4; color++)
+        {
+            for (int number = 1; number <= 13; number++)
+            {
+                Assert.Equal(original.Get((TileColor)color, number), roundTripped.Get((TileColor)color, number));
+            }
+        }
+    }
+
     [Theory]
     [InlineData("0R")]
     [InlineData("14R")]
