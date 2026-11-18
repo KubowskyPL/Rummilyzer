@@ -1,0 +1,133 @@
+using System;
+
+namespace Rummilyzer.Core.Models
+{
+    public class TileCounts
+    {
+        private readonly int[,] _counts = new int[4, 13];
+
+        public int JokerCount { get; private set; }
+
+        public void Add(Tile tile, int amount = 1)
+        {
+            ValidateAmount(amount);
+            if (amount == 0)
+            {
+                return;
+            }
+
+            if (tile.IsJoker)
+            {
+                JokerCount += amount;
+                return;
+            }
+
+            ValidateTile(tile.Color, tile.Number);
+            _counts[(int)tile.Color, tile.Number - 1] += amount;
+        }
+
+        public void Remove(Tile tile, int amount = 1)
+        {
+            ValidateAmount(amount);
+            if (amount == 0)
+            {
+                return;
+            }
+
+            if (tile.IsJoker)
+            {
+                if (JokerCount < amount)
+                {
+                    throw new InvalidOperationException("There are not enough jokers to remove.");
+                }
+
+                JokerCount -= amount;
+                return;
+            }
+
+            ValidateTile(tile.Color, tile.Number);
+            int colorIndex = (int)tile.Color;
+            int numberIndex = tile.Number - 1;
+            if (_counts[colorIndex, numberIndex] < amount)
+            {
+                throw new InvalidOperationException("There are not enough matching tiles to remove.");
+            }
+
+            _counts[colorIndex, numberIndex] -= amount;
+        }
+
+        public int Get(TileColor color, int number)
+        {
+            ValidateTile(color, number);
+            return _counts[(int)color, number - 1];
+        }
+
+        public int Get(Tile tile)
+        {
+            if (tile.IsJoker)
+            {
+                return JokerCount;
+            }
+
+            return Get(tile.Color, tile.Number);
+        }
+
+        public int Total()
+        {
+            int total = JokerCount;
+            for (int color = 0; color < _counts.GetLength(0); color++)
+            {
+                for (int number = 0; number < _counts.GetLength(1); number++)
+                {
+                    total += _counts[color, number];
+                }
+            }
+
+            return total;
+        }
+
+        public TileCounts Clone()
+        {
+            var clone = new TileCounts
+            {
+                JokerCount = JokerCount
+            };
+
+            for (int color = 0; color < _counts.GetLength(0); color++)
+            {
+                for (int number = 0; number < _counts.GetLength(1); number++)
+                {
+                    clone._counts[color, number] = _counts[color, number];
+                }
+            }
+
+            return clone;
+        }
+
+        public bool IsEmpty()
+        {
+            return Total() == 0;
+        }
+
+        private static void ValidateAmount(int amount)
+        {
+            if (amount < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(amount), amount, "Amount cannot be negative.");
+            }
+        }
+
+        private static void ValidateTile(TileColor color, int number)
+        {
+            if (number < 1 || number > 13)
+            {
+                throw new ArgumentOutOfRangeException(nameof(number), number, "Tile number must be between 1 and 13.");
+            }
+
+            if ((int)color < 0 || (int)color > 3)
+            {
+                throw new ArgumentOutOfRangeException(nameof(color), color, "Tile color is invalid.");
+            }
+        }
+    }
+}
