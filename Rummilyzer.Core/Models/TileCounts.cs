@@ -86,6 +86,88 @@ namespace Rummilyzer.Core.Models
             return total;
         }
 
+        public bool IsValidRun()
+        {
+            if (JokerCount != 0)
+            {
+                return false;
+            }
+
+            int total = Total();
+            if (total < 3 || total > 13)
+            {
+                return false;
+            }
+
+            int runColor = -1;
+            int firstNumber = 0;
+            int lastNumber = 0;
+            for (int color = 0; color < _counts.GetLength(0); color++)
+            {
+                for (int number = 0; number < _counts.GetLength(1); number++)
+                {
+                    int count = _counts[color, number];
+                    if (count == 0)
+                    {
+                        continue;
+                    }
+
+                    if (count != 1 || (runColor != -1 && runColor != color))
+                    {
+                        return false;
+                    }
+
+                    if (runColor == -1)
+                    {
+                        runColor = color;
+                        firstNumber = number + 1;
+                    }
+
+                    lastNumber = number + 1;
+                }
+            }
+
+            return lastNumber - firstNumber + 1 == total;
+        }
+
+        public bool IsValidGroup()
+        {
+            if (JokerCount != 0)
+            {
+                return false;
+            }
+
+            int total = Total();
+            if (total < 3 || total > 4)
+            {
+                return false;
+            }
+
+            int groupNumber = -1;
+            int tileCount = 0;
+            for (int color = 0; color < _counts.GetLength(0); color++)
+            {
+                for (int number = 0; number < _counts.GetLength(1); number++)
+                {
+                    int count = _counts[color, number];
+                    if (count == 0)
+                    {
+                        continue;
+                    }
+
+                    if (count != 1 || (groupNumber != -1 && groupNumber != number))
+                    {
+                        return false;
+                    }
+
+                    groupNumber = number;
+                    tileCount++;
+                }
+            }
+
+            return tileCount == total;
+        }
+
         public TileCounts Clone()
         {
             var clone = new TileCounts

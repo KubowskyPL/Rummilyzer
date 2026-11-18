@@ -113,4 +113,63 @@ public class TileCountsTests
         counts.Remove(tile);
         Assert.True(counts.IsEmpty());
     }
+
+    [Theory]
+    [InlineData("1R 2R 3R")]
+    [InlineData("11R 12R 13R")]
+    [InlineData("1B 2B 3B 4B 5B 6B 7B 8B 9B 10B 11B 12B 13B")]
+    public void IsValidRun_ReturnsTrueForConsecutiveSameColorTiles(string text)
+    {
+        TileCounts counts = TileCountsTextConverter.Parse(text);
+
+        Assert.True(counts.IsValidRun());
+        Assert.False(counts.IsValidGroup());
+    }
+
+    [Theory]
+    [InlineData("1R 2R")]
+    [InlineData("1R 2R 4R")]
+    [InlineData("1R 2B 3R")]
+    [InlineData("12R 13R 1R")]
+    [InlineData("1R 1R 2R")]
+    [InlineData("1R 2R 3R J")]
+    public void IsValidRun_ReturnsFalseForInvalidRun(string text)
+    {
+        TileCounts counts = TileCountsTextConverter.Parse(text);
+
+        Assert.False(counts.IsValidRun());
+    }
+
+    [Theory]
+    [InlineData("5R 5B 5K")]
+    [InlineData("13R 13B 13K 13O")]
+    public void IsValidGroup_ReturnsTrueForSameNumberAndDifferentColors(string text)
+    {
+        TileCounts counts = TileCountsTextConverter.Parse(text);
+
+        Assert.True(counts.IsValidGroup());
+        Assert.False(counts.IsValidRun());
+    }
+
+    [Theory]
+    [InlineData("5R 5B")]
+    [InlineData("5R 5B 5K 5O 5R")]
+    [InlineData("5R 5B 6K")]
+    [InlineData("5R 5R 5B")]
+    [InlineData("5R 5B 5K J")]
+    public void IsValidGroup_ReturnsFalseForInvalidGroup(string text)
+    {
+        TileCounts counts = TileCountsTextConverter.Parse(text);
+
+        Assert.False(counts.IsValidGroup());
+    }
+
+    [Fact]
+    public void EmptyCounts_AreNotAValidRunOrGroup()
+    {
+        var counts = new TileCounts();
+
+        Assert.False(counts.IsValidRun());
+        Assert.False(counts.IsValidGroup());
+    }
 }
