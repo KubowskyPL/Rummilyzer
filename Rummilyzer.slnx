@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Rummilyzer.Console/Rummilyzer.Console.csproj" />
+  <Project Path="Rummilyzer.Core/Rummilyzer.Core.csproj" />
+  <Project Path="Rummilyzer.Test/Rummilyzer.Test.csproj" />
+</Solution>
