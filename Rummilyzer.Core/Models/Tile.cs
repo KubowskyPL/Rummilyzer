@@ -18,8 +18,13 @@ namespace Rummilyzer.Core.Models
 
         public Tile(TileColor color, int number, bool isJoker = false)
         {
-            Color = color;
-            Number = number;
+            if (!isJoker && (number < 1 || number > 13))
+            {
+                throw new ArgumentOutOfRangeException(nameof(number), number, "Tile number must be between 1 and 13.");
+            }
+
+            Color = isJoker ? TileColor.Red : color;
+            Number = isJoker ? 0 : number;
             IsJoker = isJoker;
         }
 

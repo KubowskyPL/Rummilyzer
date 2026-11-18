@@ -14,9 +14,9 @@ namespace Rummilyzer.Core.Models
 
         public GameState(int playerCount, Random random)
         {
-            if (playerCount <= 0)
+            if (playerCount < 2 || playerCount > 4)
             {
-                throw new ArgumentOutOfRangeException(nameof(playerCount), playerCount, "At least one player is required.");
+                throw new ArgumentOutOfRangeException(nameof(playerCount), playerCount, "Player count must be between 2 and 4.");
             }
 
             if (random == null)

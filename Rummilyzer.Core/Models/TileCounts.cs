@@ -2,11 +2,55 @@ using System;
 
 namespace Rummilyzer.Core.Models
 {
-    public class TileCounts
+    // Obiekt jest zmienialny; nie należy go modyfikować po użyciu jako klucza.
+    public class TileCounts : IEquatable<TileCounts>
     {
         private readonly int[,] _counts = new int[4, 13];
 
         public int JokerCount { get; private set; }
+
+        public bool Equals(TileCounts other)
+        {
+            if (ReferenceEquals(other, null) || JokerCount != other.JokerCount)
+            {
+                return false;
+            }
+
+            for (int color = 0; color < _counts.GetLength(0); color++)
+            {
+                for (int number = 0; number < _counts.GetLength(1); number++)
+                {
+                    if (_counts[color, number] != other._counts[color, number])
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        public override bool Equals(object obj)
+        {
+            return Equals(obj as TileCounts);
+        }
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int hashCode = JokerCount;
+                for (int color = 0; color < _counts.GetLength(0); color++)
+                {
+                    for (int number = 0; number < _counts.GetLength(1); number++)
+                    {
+                        hashCode = (hashCode * 397) ^ _counts[color, number];
+                    }
+                }
+
+                return hashCode;
+            }
+        }
 
         public void Add(Tile tile, int amount = 1)
         {
