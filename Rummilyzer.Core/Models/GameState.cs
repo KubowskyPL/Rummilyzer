@@ -55,10 +55,48 @@ namespace Rummilyzer.Core.Models
             return _hasMadeFirstLay[playerIndex];
         }
 
-        public void MarkFirstLayCompleted(int playerIndex)
+        private void MarkFirstLayCompleted(int playerIndex)
         {
-            ValidatePlayerIndex(playerIndex);
             _hasMadeFirstLay[playerIndex] = true;
+        }
+
+        public List<Move> GetBestMoves(int maximumMoves = 5)
+        {
+            if (maximumMoves < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(maximumMoves));
+            }
+
+            if (IsFinished)
+            {
+                return new List<Move>();
+            }
+
+            bool isFirstLay = !_hasMadeFirstLay[CurrentPlayerIndex];
+            TileCounts tableTiles = isFirstLay ? new TileCounts() : Table.GetTileCounts();
+            return MoveEvaluator.GetBestMoves(tableTiles, PlayerRacks[CurrentPlayerIndex].Tiles, isFirstLay, maximumMoves);
+        }
+
+        public MoveAnalysisResult AnalyzeMove(Move move)
+        {
+            if (IsFinished)
+            {
+                throw new InvalidOperationException("The game is already finished.");
+            }
+
+            bool isFirstLay = !_hasMadeFirstLay[CurrentPlayerIndex];
+            TileCounts tableTiles = isFirstLay ? new TileCounts() : Table.GetTileCounts();
+            return MoveAnalyzer.Analyze(tableTiles, PlayerRacks[CurrentPlayerIndex].Tiles, move, isFirstLay);
+        }
+
+        public void ApplyMove(Move move)
+        {
+            if (move == null)
+            {
+                throw new ArgumentNullException(nameof(move));
+            }
+
+            ApplyMove(move, !_hasMadeFirstLay[CurrentPlayerIndex]);
         }
 
         public void ApplyMove(Move move, bool isFirstLay)
@@ -81,15 +119,11 @@ namespace Rummilyzer.Core.Models
 
             Rack rack = PlayerRacks[playerIndex];
             List<TileCounts> tableBefore = CloneLayouts(Table.Layouts);
-            RemoveTiles(rack.Tiles, move.TilesFromRack);
+            MoveValidator.Validate(Table.GetTileCounts(), rack.Tiles, move, isFirstLay);
 
             if (isFirstLay)
             {
-                foreach (TileCounts layout in move.Layouts)
-                {
-                    Table.Layouts.Add(layout.Clone());
-                }
-
+                Table.AddLayouts(move.Layouts);
                 MarkFirstLayCompleted(playerIndex);
             }
             else
@@ -97,6 +131,7 @@ namespace Rummilyzer.Core.Models
                 Table.ReplaceLayouts(move.Layouts);
             }
 
+            RemoveTiles(rack.Tiles, move.TilesFromRack);
             History.RecordTurn(playerIndex, tableBefore, Table.Layouts, move.TilesFromRack);
             _consecutivePasses = 0;
 
@@ -118,23 +153,29 @@ namespace Rummilyzer.Core.Models
             }
 
             int playerIndex = CurrentPlayerIndex;
+            TileCounts tilesDrawn = new TileCounts();
+            string action;
             if (Bag.Total() > 0)
             {
-                PlayerRacks[playerIndex].Tiles.Add(Bag.DrawRandom(_random));
+                Tile drawnTile = Bag.DrawRandom(_random);
+                PlayerRacks[playerIndex].Tiles.Add(drawnTile);
+                tilesDrawn.Add(drawnTile);
                 _consecutivePasses = 0;
+                action = "Draw";
             }
             else
             {
                 _consecutivePasses++;
-                if (_consecutivePasses >= PlayerRacks.Count)
-                {
-                    IsFinished = true;
-                    History.RecordTurn(playerIndex, Table.Layouts, Table.Layouts, new TileCounts());
-                    return;
-                }
+                action = "Pass";
             }
 
-            History.RecordTurn(playerIndex, Table.Layouts, Table.Layouts, new TileCounts());
+            History.RecordTurn(playerIndex, Table.Layouts, Table.Layouts, new TileCounts(), action, tilesDrawn);
+            if (_consecutivePasses >= PlayerRacks.Count)
+            {
+                IsFinished = true;
+                return;
+            }
+
             AdvancePlayer();
         }
 

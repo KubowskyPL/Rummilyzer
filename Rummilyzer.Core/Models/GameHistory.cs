@@ -11,6 +11,8 @@ namespace Rummilyzer.Core.Models
         public List<string> TableBefore { get; set; }
         public List<string> TableAfter { get; set; }
         public string TilesPlayed { get; set; }
+        public string Action { get; set; }
+        public string TilesDrawn { get; set; }
     }
 
     public class GameHistory
@@ -19,9 +21,29 @@ namespace Rummilyzer.Core.Models
 
         public void RecordTurn(int playerIndex, IReadOnlyList<TileCounts> tableBefore, IReadOnlyList<TileCounts> tableAfter, TileCounts tilesPlayed)
         {
+            RecordTurn(playerIndex, tableBefore, tableAfter, tilesPlayed, "Play", new TileCounts());
+        }
+
+        public void RecordTurn(int playerIndex, IReadOnlyList<TileCounts> tableBefore, IReadOnlyList<TileCounts> tableAfter, TileCounts tilesPlayed, string action, TileCounts tilesDrawn)
+        {
             if (playerIndex < 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(playerIndex));
+            }
+
+            if (tilesPlayed == null)
+            {
+                throw new ArgumentNullException(nameof(tilesPlayed));
+            }
+
+            if (string.IsNullOrWhiteSpace(action))
+            {
+                throw new ArgumentException("An action name is required.", nameof(action));
+            }
+
+            if (tilesDrawn == null)
+            {
+                throw new ArgumentNullException(nameof(tilesDrawn));
             }
 
             Turns.Add(new GameHistoryTurn
@@ -29,7 +51,9 @@ namespace Rummilyzer.Core.Models
                 PlayerIndex = playerIndex,
                 TableBefore = FormatLayouts(tableBefore),
                 TableAfter = FormatLayouts(tableAfter),
-                TilesPlayed = TileCountsTextConverter.Format(tilesPlayed)
+                TilesPlayed = TileCountsTextConverter.Format(tilesPlayed),
+                Action = action,
+                TilesDrawn = TileCountsTextConverter.Format(tilesDrawn)
             });
         }
 

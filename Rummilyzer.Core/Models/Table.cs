@@ -5,12 +5,26 @@ namespace Rummilyzer.Core.Models
 {
     public class Table
     {
-        public List<TileCounts> Layouts { get; } = new List<TileCounts>();
+        private readonly List<TileCounts> _layouts = new List<TileCounts>();
+
+        public IReadOnlyList<TileCounts> Layouts
+        {
+            get
+            {
+                var snapshot = new List<TileCounts>(_layouts.Count);
+                foreach (TileCounts layout in _layouts)
+                {
+                    snapshot.Add(layout.Clone());
+                }
+
+                return snapshot;
+            }
+        }
 
         public TileCounts GetTileCounts()
         {
             var counts = new TileCounts();
-            foreach (TileCounts layout in Layouts)
+            foreach (TileCounts layout in _layouts)
             {
                 for (int color = 0; color < 4; color++)
                 {
@@ -35,19 +49,92 @@ namespace Rummilyzer.Core.Models
 
         public void ReplaceLayouts(IEnumerable<TileCounts> layouts)
         {
+            List<TileCounts> replacements = CloneAndValidateLayouts(layouts);
+            _layouts.Clear();
+            _layouts.AddRange(replacements);
+        }
+
+        public void AddLayouts(IEnumerable<TileCounts> layouts)
+        {
+            if (layouts == null)
+            {
+                throw new ArgumentNullException(nameof(layouts));
+            }
+
+            var combined = new List<TileCounts>(_layouts.Count);
+            foreach (TileCounts layout in _layouts)
+            {
+                combined.Add(layout.Clone());
+            }
+
+            foreach (TileCounts layout in layouts)
+            {
+                combined.Add(layout == null ? null : layout.Clone());
+            }
+
+            List<TileCounts> validated = CloneAndValidateLayouts(combined);
+            _layouts.Clear();
+            _layouts.AddRange(validated);
+        }
+
+        private static List<TileCounts> CloneAndValidateLayouts(IEnumerable<TileCounts> layouts)
+        {
             if (layouts == null)
             {
                 throw new ArgumentNullException(nameof(layouts));
             }
 
             var replacements = new List<TileCounts>();
+            var totalTiles = new TileCounts();
             foreach (TileCounts layout in layouts)
             {
-                replacements.Add(layout.Clone());
+                if (layout == null || !TileLayoutRules.IsValid(layout))
+                {
+                    throw new ArgumentException("Every table layout must be a valid run or group.", nameof(layouts));
+                }
+
+                TileCounts copy = layout.Clone();
+                AddCounts(totalTiles, copy);
+                replacements.Add(copy);
             }
 
-            Layouts.Clear();
-            Layouts.AddRange(replacements);
+            for (int color = 0; color < 4; color++)
+            {
+                for (int number = 1; number <= 13; number++)
+                {
+                    if (totalTiles.Get((TileColor)color, number) > 2)
+                    {
+                        throw new ArgumentException("The table cannot contain more than two copies of a tile.", nameof(layouts));
+                    }
+                }
+            }
+
+            if (totalTiles.JokerCount > 2)
+            {
+                throw new ArgumentException("The table cannot contain more than two jokers.", nameof(layouts));
+            }
+
+            return replacements;
+        }
+
+        private static void AddCounts(TileCounts target, TileCounts source)
+        {
+            for (int color = 0; color < 4; color++)
+            {
+                for (int number = 1; number <= 13; number++)
+                {
+                    int count = source.Get((TileColor)color, number);
+                    if (count > 0)
+                    {
+                        target.Add(new Tile((TileColor)color, number), count);
+                    }
+                }
+            }
+
+            if (source.JokerCount > 0)
+            {
+                target.Add(new Tile(TileColor.Red, 0, true), source.JokerCount);
+            }
         }
     }
 }

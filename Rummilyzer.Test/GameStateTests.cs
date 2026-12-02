@@ -71,16 +71,82 @@ public class GameStateTests
     }
 
     [Fact]
+    public void PassOrDraw_RecordsTheDrawnTileInHistory()
+    {
+        var gameState = new GameState(2, new System.Random(1234));
+        int bagCountBefore = gameState.Bag.Total();
+
+        gameState.PassOrDraw();
+
+        GameHistoryTurn turn = Assert.Single(gameState.History.Turns);
+        Assert.Equal("Draw", turn.Action);
+        Assert.Equal(1, TileCountsTextConverter.Parse(turn.TilesDrawn).Total());
+        Assert.Equal(bagCountBefore - 1, gameState.Bag.Total());
+        Assert.Equal(1, gameState.CurrentPlayerIndex);
+
+        GameHistory restored = GameHistoryJson.Deserialize(GameHistoryJson.Serialize(gameState.History));
+        GameHistoryTurn restoredTurn = Assert.Single(restored.Turns);
+        Assert.Equal(turn.Action, restoredTurn.Action);
+        Assert.Equal(turn.TilesDrawn, restoredTurn.TilesDrawn);
+        Assert.Equal("Draw", new GameHistoryReplay(restored).GetTurn(0).Action);
+    }
+
+    [Fact]
     public void FirstLayFlags_AreTrackedSeparatelyForEachPlayer()
     {
         var gameState = new GameState(2, new System.Random(1234));
+        PrepareFirstLay(gameState.PlayerRacks[0].Tiles, TileColor.Red);
+        PrepareFirstLay(gameState.PlayerRacks[1].Tiles, TileColor.Blue);
 
         Assert.False(gameState.HasMadeFirstLay(0));
         Assert.False(gameState.HasMadeFirstLay(1));
 
-        gameState.MarkFirstLayCompleted(1);
+        gameState.ApplyMove(CreateFirstLay(TileColor.Red), true);
 
-        Assert.False(gameState.HasMadeFirstLay(0));
+        Assert.True(gameState.HasMadeFirstLay(0));
+        Assert.False(gameState.HasMadeFirstLay(1));
+
+        gameState.ApplyMove(CreateFirstLay(TileColor.Blue), true);
+
+        Assert.True(gameState.HasMadeFirstLay(0));
         Assert.True(gameState.HasMadeFirstLay(1));
+    }
+
+    private static void PrepareFirstLay(TileCounts rack, TileColor color)
+    {
+        for (int tileColor = 0; tileColor < 4; tileColor++)
+        {
+            for (int number = 1; number <= 13; number++)
+            {
+                int amount = rack.Get((TileColor)tileColor, number);
+                if (amount > 0)
+                {
+                    rack.Remove(new Tile((TileColor)tileColor, number), amount);
+                }
+            }
+        }
+
+        if (rack.JokerCount > 0)
+        {
+            rack.Remove(new Tile(TileColor.Red, 0, true), rack.JokerCount);
+        }
+
+        rack.Add(new Tile(color, 10));
+        rack.Add(new Tile(color, 11));
+        rack.Add(new Tile(color, 12));
+        rack.Add(new Tile(TileColor.Black, 1));
+    }
+
+    private static Move CreateFirstLay(TileColor color)
+    {
+        var layouts = new System.Collections.Generic.List<TileCounts>
+        {
+            new TileCounts()
+        };
+        layouts[0].Add(new Tile(color, 10));
+        layouts[0].Add(new Tile(color, 11));
+        layouts[0].Add(new Tile(color, 12));
+        var tilesFromRack = layouts[0].Clone();
+        return new Move(layouts, tilesFromRack, 0, 0);
     }
 }

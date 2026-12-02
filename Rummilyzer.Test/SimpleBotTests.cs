@@ -21,7 +21,7 @@ namespace Rummilyzer.Tests
             Assert.True(game.HasMadeFirstLay(0));
             Assert.Single(game.Table.Layouts);
             Assert.Equal(TileCountsTextConverter.Parse("10R 11R 12R"), game.Table.Layouts[0]);
-            Assert.Equal(1, game.History.Turns.Count);
+            Assert.Single(game.History.Turns);
             Assert.Equal("10R 11R 12R", game.History.Turns[0].TilesPlayed);
             Assert.Equal(1, game.CurrentPlayerIndex);
         }
@@ -35,6 +35,62 @@ namespace Rummilyzer.Tests
             Assert.True(game.IsFinished);
             Assert.InRange(turns, 1, 10000);
             Assert.NotEmpty(game.History.Turns);
+        }
+
+        [Fact]
+        public void MonteCarloBot_AppliesAValidFirstLay()
+        {
+            var game = new GameState(2, new System.Random(1234));
+            Clear(game.PlayerRacks[0].Tiles);
+            game.PlayerRacks[0].Tiles.Add(new Tile(TileColor.Red, 10));
+            game.PlayerRacks[0].Tiles.Add(new Tile(TileColor.Red, 11));
+            game.PlayerRacks[0].Tiles.Add(new Tile(TileColor.Red, 12));
+            game.PlayerRacks[0].Tiles.Add(new Tile(TileColor.Blue, 4));
+
+            bool finished = new SimpleBot(BotDifficulty.MonteCarlo, new System.Random(5678), 4).PlayTurn(game);
+
+            Assert.False(finished);
+            Assert.True(game.HasMadeFirstLay(0));
+            Assert.Equal(1, game.History.Turns.Count);
+            Assert.Equal("10R 11R 12R", game.History.Turns[0].TilesPlayed);
+        }
+
+        [Fact]
+        public void PlayGame_DifferentBotDifficultiesCanPlayAgainstEachOther()
+        {
+            var game = new GameState(2, new System.Random(1234));
+            while (game.Bag.Total() > 0)
+            {
+                game.Bag.DrawRandom(new System.Random(game.Bag.Total()));
+            }
+
+            foreach (Rack rack in game.PlayerRacks)
+            {
+                Clear(rack.Tiles);
+                rack.Tiles.Add(new Tile(TileColor.Red, 1));
+                rack.Tiles.Add(new Tile(TileColor.Blue, 2));
+            }
+
+            var bots = new[]
+            {
+                new SimpleBot(BotDifficulty.Random, new System.Random(1)),
+                new SimpleBot(BotDifficulty.MonteCarlo, new System.Random(2), 2)
+            };
+            int turns = new SimpleBot().PlayGame(game, bots, 10);
+
+            Assert.Equal(2, turns);
+            Assert.True(game.IsFinished);
+            Assert.Null(game.WinnerPlayerIndex);
+            Assert.Equal(new[] { "Pass", "Pass" }, game.History.Turns.ConvertAll(turn => turn.Action));
+        }
+
+        [Fact]
+        public void SimpleBot_RejectsInvalidDifficultyAndMonteCarloCount()
+        {
+            Assert.Throws<System.ArgumentOutOfRangeException>(() =>
+                new SimpleBot((BotDifficulty)99, new System.Random(1)));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() =>
+                new SimpleBot(BotDifficulty.MonteCarlo, new System.Random(1), 0));
         }
 
         [Fact]
