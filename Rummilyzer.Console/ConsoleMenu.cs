@@ -62,7 +62,9 @@ namespace Rummilyzer.ConsoleApp
                         case "stojak":
                         case "rack":
                             SetRack(rack, string.Join(" ", parts, 1, parts.Length - 1));
-                                System.Console.WriteLine("Rack: " + TileCountsTextConverter.Format(rack.Tiles));
+                            System.Console.Write("Rack: ");
+                            PrintTileCounts(TileCountsTextConverter.Format(rack.Tiles));
+                            System.Console.WriteLine();
                                 break;
                             case "stol":
                         case "table":
@@ -353,7 +355,9 @@ namespace Rummilyzer.ConsoleApp
         private static void PrintMove(int index, Move move, TimeSpan calculationTime)
         {
             System.Console.WriteLine("Move " + index + " | " + move.TilesPlayed + " tiles played | calculation: " + calculationTime.TotalMilliseconds.ToString("F2") + " ms");
-            System.Console.WriteLine("Score " + move.Score + " (" + move.PointsPlayed + " points); tiles from rack: " + TileCountsTextConverter.Format(move.TilesFromRack));
+            System.Console.Write("Score " + move.Score + " (" + move.PointsPlayed + " points); tiles from rack: ");
+            PrintTileCounts(TileCountsTextConverter.Format(move.TilesFromRack));
+            System.Console.WriteLine();
             PrintLayouts(move.Layouts);
         }
 
@@ -426,13 +430,50 @@ namespace Rummilyzer.ConsoleApp
                 case TileColor.Red:
                     return ConsoleColor.Red;
                 case TileColor.Blue:
-                    return ConsoleColor.Cyan;
+                    return ConsoleColor.DarkCyan;
                 case TileColor.Black:
                     return ConsoleColor.White;
                 case TileColor.Orange:
                     return ConsoleColor.DarkYellow;
                 default:
                     return ConsoleColor.Gray;
+            }
+        }
+
+        private static void PrintTileCounts(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                System.Console.Write("none");
+                return;
+            }
+
+            TileCounts tiles = TileCountsTextConverter.Parse(text);
+            bool hasPrintedTile = false;
+            try
+            {
+                for (int color = 0; color < 4; color++)
+                {
+                    for (int number = 1; number <= 13; number++)
+                    {
+                        int count = tiles.Get((TileColor)color, number);
+                        for (int copy = 0; copy < count; copy++)
+                        {
+                            PrintTile(new Tile((TileColor)color, number), hasPrintedTile);
+                            hasPrintedTile = true;
+                        }
+                    }
+                }
+
+                for (int joker = 0; joker < tiles.JokerCount; joker++)
+                {
+                    PrintTile(new Tile(TileColor.Red, 0, true), hasPrintedTile);
+                    hasPrintedTile = true;
+                }
+            }
+            finally
+            {
+                System.Console.ResetColor();
             }
         }
 
@@ -528,7 +569,9 @@ namespace Rummilyzer.ConsoleApp
                 System.Console.WriteLine("============================================================");
                 System.Console.WriteLine("YOUR TURN  |  Bag: " + game.Bag.Total());
                 System.Console.WriteLine("------------------------------------------------------------");
-                System.Console.WriteLine("Your rack: " + TileCountsTextConverter.Format(game.PlayerRacks[0].Tiles));
+                System.Console.Write("Your rack: ");
+                PrintTileCounts(TileCountsTextConverter.Format(game.PlayerRacks[0].Tiles));
+                System.Console.WriteLine();
                 PrintTable(game.Table.Layouts);
                 var stopwatch = Stopwatch.StartNew();
                 List<Move> moves = game.GetBestMoves(DisplayedMoveCount);
@@ -711,7 +754,20 @@ namespace Rummilyzer.ConsoleApp
             string action = string.IsNullOrEmpty(turn.Action) ? "move" : turn.Action;
             string tilesPlayed = turn.TilesPlayed ?? string.Empty;
             string tilesDrawn = turn.TilesDrawn ?? string.Empty;
-            System.Console.WriteLine("Action: " + action + (tilesPlayed.Length > 0 ? " — played: " + tilesPlayed : string.Empty) + (tilesDrawn.Length > 0 ? " — drew: " + tilesDrawn : string.Empty));
+            System.Console.Write("Action: " + action);
+            if (tilesPlayed.Length > 0)
+            {
+                System.Console.Write(" — played: ");
+                PrintTileCounts(tilesPlayed);
+            }
+
+            if (tilesDrawn.Length > 0)
+            {
+                System.Console.Write(" — drew: ");
+                PrintTileCounts(tilesDrawn);
+            }
+
+            System.Console.WriteLine();
             System.Console.WriteLine("------------------------------------------------------------");
             System.Console.WriteLine();
         }
@@ -779,7 +835,20 @@ namespace Rummilyzer.ConsoleApp
                         string action = string.IsNullOrEmpty(turn.Action) ? "move" : turn.Action;
                         string tilesPlayed = turn.TilesPlayed ?? string.Empty;
                         string tilesDrawn = turn.TilesDrawn ?? string.Empty;
-                        System.Console.WriteLine("Player " + (turn.PlayerIndex + 1) + " — " + action + (tilesPlayed.Length > 0 ? "; played " + tilesPlayed : string.Empty) + (tilesDrawn.Length > 0 ? "; drew " + tilesDrawn : string.Empty));
+                        System.Console.Write("Player " + (turn.PlayerIndex + 1) + " — " + action);
+                        if (tilesPlayed.Length > 0)
+                        {
+                            System.Console.Write("; played ");
+                            PrintTileCounts(tilesPlayed);
+                        }
+
+                        if (tilesDrawn.Length > 0)
+                        {
+                            System.Console.Write("; drew ");
+                            PrintTileCounts(tilesDrawn);
+                        }
+
+                        System.Console.WriteLine();
                     }
 
                     PrintReplayState(replay);
