@@ -1,0 +1,104 @@
+using Rummilyzer.Core.Models;
+
+namespace Rummilyzer.Tests
+{
+    public class SimpleBotTests
+    {
+        [Fact]
+        public void PlayTurn_AppliesFirstLayAndRecordsHistory()
+        {
+            var game = new GameState(2, new System.Random(1234));
+            TileCounts rack = game.PlayerRacks[0].Tiles;
+            Clear(rack);
+            rack.Add(new Tile(TileColor.Red, 10));
+            rack.Add(new Tile(TileColor.Red, 11));
+            rack.Add(new Tile(TileColor.Red, 12));
+            rack.Add(new Tile(TileColor.Blue, 4));
+
+            bool finished = new SimpleBot().PlayTurn(game);
+
+            Assert.False(finished);
+            Assert.True(game.HasMadeFirstLay(0));
+            Assert.Single(game.Table.Layouts);
+            Assert.Equal(TileCountsTextConverter.Parse("10R 11R 12R"), game.Table.Layouts[0]);
+            Assert.Equal(1, game.History.Turns.Count);
+            Assert.Equal("10R 11R 12R", game.History.Turns[0].TilesPlayed);
+            Assert.Equal(1, game.CurrentPlayerIndex);
+        }
+
+        [Fact]
+        public void PlayGame_TwoBotsFinishADealtGame()
+        {
+            var game = new GameState(2, new System.Random(1234));
+            int turns = new SimpleBot().PlayGame(game, 10000);
+
+            Assert.True(game.IsFinished);
+            Assert.InRange(turns, 1, 10000);
+            Assert.NotEmpty(game.History.Turns);
+        }
+
+        [Fact]
+        public void PlayGame_BotsPassUntilEmptyBagAndGameEnds()
+        {
+            var game = new GameState(2, new System.Random(1234));
+            var drainRandom = new System.Random(4321);
+            while (game.Bag.Total() > 0)
+            {
+                game.Bag.DrawRandom(drainRandom);
+            }
+
+            foreach (Rack rack in game.PlayerRacks)
+            {
+                TileCounts tiles = rack.Tiles;
+                for (int color = 0; color < 4; color++)
+                {
+                    for (int number = 1; number <= 13; number++)
+                    {
+                        int amount = tiles.Get((TileColor)color, number);
+                        if (amount > 0)
+                        {
+                            tiles.Remove(new Tile((TileColor)color, number), amount);
+                        }
+                    }
+                }
+
+                if (tiles.JokerCount > 0)
+                {
+                    tiles.Remove(new Tile(TileColor.Red, 0, true), tiles.JokerCount);
+                }
+
+                tiles.Add(new Tile(TileColor.Red, 1));
+                tiles.Add(new Tile(TileColor.Blue, 2));
+            }
+
+            var bot = new SimpleBot();
+            int turns = bot.PlayGame(game);
+
+            Assert.True(game.IsFinished);
+            Assert.Equal(2, turns);
+            Assert.Null(game.WinnerPlayerIndex);
+            Assert.Equal(2, game.History.Turns.Count);
+            Assert.All(game.History.Turns, turn => Assert.Equal(string.Empty, turn.TilesPlayed));
+        }
+
+        private static void Clear(TileCounts tiles)
+        {
+            for (int color = 0; color < 4; color++)
+            {
+                for (int number = 1; number <= 13; number++)
+                {
+                    int amount = tiles.Get((TileColor)color, number);
+                    if (amount > 0)
+                    {
+                        tiles.Remove(new Tile((TileColor)color, number), amount);
+                    }
+                }
+            }
+
+            if (tiles.JokerCount > 0)
+            {
+                tiles.Remove(new Tile(TileColor.Red, 0, true), tiles.JokerCount);
+            }
+        }
+    }
+}

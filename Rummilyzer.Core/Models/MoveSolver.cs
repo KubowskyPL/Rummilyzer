@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace Rummilyzer.Core.Models
 {
@@ -12,9 +13,15 @@ namespace Rummilyzer.Core.Models
 
     public static class MoveSolver
     {
-        private static readonly List<TileCounts> PossibleLayouts = CreatePossibleLayouts();
+        private const int TileTypeCount = 53;
+        private static readonly Dictionary<int, List<LayoutOption>> LayoutsByFirstTile = CreateLayoutsByFirstTile();
 
         public static MoveSolverResult Solve(TileCounts table, TileCounts rack)
+        {
+            return Solve(table, rack, false);
+        }
+
+        public static MoveSolverResult Solve(TileCounts table, TileCounts rack, bool isFirstLay)
         {
             if (table == null)
             {
@@ -26,31 +33,133 @@ namespace Rummilyzer.Core.Models
                 throw new ArgumentNullException(nameof(rack));
             }
 
-            if (table.JokerCount != 0 || rack.JokerCount != 0)
+            TileCounts requiredTable = isFirstLay ? new TileCounts() : table.Clone();
+            TileCounts remaining = requiredTable.Clone();
+            AddCounts(remaining, rack);
+            if (isFirstLay)
             {
-                throw new NotSupportedException("This solver does not support jokers.");
+                remaining = rack.Clone();
             }
 
-            var remaining = table.Clone();
-            AddCounts(remaining, rack);
+            var search = new Search(requiredTable, remaining, isFirstLay ? 30 : 0);
+            SearchResult best = search.Run();
+            List<TileCounts> layouts = best.IsValid ? CloneLayouts(best.Layouts) : new List<TileCounts>();
+            int tilesPlaced = best.IsValid ? best.TilesPlaced : 0;
+            int tilesPlacedFromRack = Math.Max(0, tilesPlaced - requiredTable.Total());
 
-            var search = new Search(table.Clone(), remaining, PossibleLayouts);
-            search.Run();
-
-            int tilesPlacedFromRack = Math.Max(0, search.BestTilesPlaced - table.Total());
             return new MoveSolverResult
             {
                 IsPossible = tilesPlacedFromRack > 0,
-                Layouts = search.BestLayouts,
+                Layouts = layouts,
                 TilesPlacedFromRack = tilesPlacedFromRack
             };
         }
 
-        private static List<TileCounts> CreatePossibleLayouts()
+        private static Dictionary<int, List<LayoutOption>> CreateLayoutsByFirstTile()
         {
-            List<TileCounts> layouts = TileLayoutGenerator.GenerateAll();
-            layouts.Sort((left, right) => right.Total().CompareTo(left.Total()));
-            return layouts;
+            var byFirstTile = new Dictionary<int, List<LayoutOption>>();
+            var uniqueLayouts = new Dictionary<string, LayoutOption>();
+            List<TileCounts> naturalLayouts = TileLayoutGenerator.GenerateAll();
+
+            foreach (TileCounts naturalLayout in naturalLayouts)
+            {
+                int points = GetPoints(naturalLayout);
+                AddLayout(uniqueLayouts, naturalLayout.Clone(), points);
+
+                List<Tile> tiles = GetNaturalTiles(naturalLayout);
+                for (int first = 0; first < tiles.Count; first++)
+                {
+                    TileCounts oneJoker = naturalLayout.Clone();
+                    oneJoker.Remove(tiles[first]);
+                    oneJoker.Add(new Tile(TileColor.Red, 0, true));
+                    AddLayout(uniqueLayouts, oneJoker, points);
+
+                    for (int second = first + 1; second < tiles.Count; second++)
+                    {
+                        TileCounts twoJokers = oneJoker.Clone();
+                        twoJokers.Remove(tiles[second]);
+                        twoJokers.Add(new Tile(TileColor.Red, 0, true));
+                        AddLayout(uniqueLayouts, twoJokers, points);
+                    }
+                }
+            }
+
+            foreach (LayoutOption option in uniqueLayouts.Values)
+            {
+                int firstTile = GetFirstTileIndex(option.Tiles);
+                List<LayoutOption> options;
+                if (!byFirstTile.TryGetValue(firstTile, out options))
+                {
+                    options = new List<LayoutOption>();
+                    byFirstTile.Add(firstTile, options);
+                }
+
+                options.Add(option);
+            }
+
+            foreach (List<LayoutOption> options in byFirstTile.Values)
+            {
+                options.Sort((left, right) => right.Tiles.Total().CompareTo(left.Tiles.Total()));
+            }
+
+            return byFirstTile;
+        }
+
+        private static void AddLayout(Dictionary<string, LayoutOption> layouts, TileCounts tiles, int points)
+        {
+            string key = TileCountsTextConverter.Format(tiles);
+            LayoutOption existing;
+            if (!layouts.TryGetValue(key, out existing) || points > existing.Points)
+            {
+                layouts[key] = new LayoutOption(tiles, points);
+            }
+        }
+
+        private static List<Tile> GetNaturalTiles(TileCounts counts)
+        {
+            var tiles = new List<Tile>();
+            for (int color = 0; color < 4; color++)
+            {
+                for (int number = 1; number <= 13; number++)
+                {
+                    if (counts.Get((TileColor)color, number) > 0)
+                    {
+                        tiles.Add(new Tile((TileColor)color, number));
+                    }
+                }
+            }
+
+            return tiles;
+        }
+
+        private static int GetPoints(TileCounts counts)
+        {
+            int points = 0;
+            for (int color = 0; color < 4; color++)
+            {
+                for (int number = 1; number <= 13; number++)
+                {
+                    points += counts.Get((TileColor)color, number) * number;
+                }
+            }
+
+            return points;
+        }
+
+        private static int GetFirstTileIndex(TileCounts counts)
+        {
+            for (int color = 0; color < 4; color++)
+            {
+                for (int number = 1; number <= 13; number++)
+                {
+                    if (counts.Get((TileColor)color, number) > 0)
+                    {
+                        return color * 13 + number - 1;
+                    }
+                }
+            }
+
+            return TileTypeCount - 1;
         }
 
         private static void AddCounts(TileCounts target, TileCounts source)
@@ -66,118 +175,226 @@ namespace Rummilyzer.Core.Models
                     }
                 }
             }
+
+            if (source.JokerCount > 0)
+            {
+                target.Add(new Tile(TileColor.Red, 0, true), source.JokerCount);
+            }
+        }
+
+        private static List<TileCounts> CloneLayouts(List<TileCounts> layouts)
+        {
+            var clone = new List<TileCounts>(layouts.Count);
+            foreach (TileCounts layout in layouts)
+            {
+                clone.Add(layout.Clone());
+            }
+
+            return clone;
+        }
+
+        private sealed class LayoutOption
+        {
+            public TileCounts Tiles { get; }
+            public int Points { get; }
+
+            public LayoutOption(TileCounts tiles, int points)
+            {
+                Tiles = tiles;
+                Points = points;
+            }
+        }
+
+        private sealed class SearchResult
+        {
+            public bool IsValid { get; }
+            public int TilesPlaced { get; }
+            public List<TileCounts> Layouts { get; }
+
+            public SearchResult(bool isValid, int tilesPlaced, List<TileCounts> layouts)
+            {
+                IsValid = isValid;
+                TilesPlaced = tilesPlaced;
+                Layouts = layouts;
+            }
         }
 
         private sealed class Search
         {
-            private readonly TileCounts _table;
-            private readonly TileCounts _remaining;
-            private readonly TileCounts _used = new TileCounts();
-            private readonly List<TileCounts> _possibleLayouts;
-            private readonly List<TileCounts> _currentLayouts = new List<TileCounts>();
+            private readonly int _minimumPoints;
+            private readonly Dictionary<string, SearchResult> _memo = new Dictionary<string, SearchResult>();
 
-            public int BestTilesPlaced { get; private set; } = -1;
-            public List<TileCounts> BestLayouts { get; private set; } = new List<TileCounts>();
-
-            public Search(TileCounts table, TileCounts remaining, List<TileCounts> possibleLayouts)
+            public Search(TileCounts requiredTable, TileCounts remaining, int minimumPoints)
             {
-                _table = table;
                 _remaining = remaining;
-                _possibleLayouts = possibleLayouts;
+                _need = requiredTable.Clone();
+                _minimumPoints = minimumPoints;
             }
 
-            public void Run()
+            private TileCounts _remaining;
+            private TileCounts _need;
+
+            public SearchResult Run()
             {
-                SearchLayouts(0);
+                return SearchLayouts(_minimumPoints);
             }
 
-            private void SearchLayouts(int tilesPlaced)
+            private SearchResult SearchLayouts(int pointsNeeded)
             {
-                int maximumRackTiles = tilesPlaced + _remaining.Total() - _table.Total();
-                if (maximumRackTiles <= BestRackTiles())
+                string key = BuildKey(_remaining, _need, pointsNeeded);
+                SearchResult cached;
+                if (_memo.TryGetValue(key, out cached))
                 {
-                    return;
+                    return cached;
                 }
 
-                int firstColor;
-                int firstNumber;
-                if (!TryFindFirstTile(out firstColor, out firstNumber))
+                if (_remaining.IsEmpty())
                 {
-                    if (AllTableTilesUsed())
-                    {
-                        SaveBest(tilesPlaced);
-                    }
-
-                    return;
+                    bool valid = _need.IsEmpty() && pointsNeeded <= 0;
+                    var terminal = new SearchResult(valid, 0, new List<TileCounts>());
+                    _memo[key] = terminal;
+                    return terminal;
                 }
 
-                foreach (TileCounts layout in _possibleLayouts)
+                int selectedTile = FindFirstAvailableTile(_remaining);
+                SearchResult best = InvalidResult();
+                List<LayoutOption> candidates;
+                if (LayoutsByFirstTile.TryGetValue(selectedTile, out candidates))
                 {
-                    if (!ContainsTile(layout, firstColor, firstNumber) || !IsFirstTileInLayout(layout, firstColor, firstNumber))
+                    foreach (LayoutOption option in candidates)
                     {
-                        continue;
-                    }
-
-                    if (!FitsInRemaining(layout))
-                    {
-                        continue;
-                    }
-
-                    Apply(layout, remove: true);
-                    _currentLayouts.Add(layout);
-                    SearchLayouts(tilesPlaced + layout.Total());
-                    _currentLayouts.RemoveAt(_currentLayouts.Count - 1);
-                    Apply(layout, remove: false);
-                }
-
-                var firstTile = new Tile((TileColor)firstColor, firstNumber);
-                if (CanLeaveTileUnused(firstColor, firstNumber))
-                {
-                    _remaining.Remove(firstTile);
-                    SearchLayouts(tilesPlaced);
-                    _remaining.Add(firstTile);
-                }
-            }
-
-            private int BestRackTiles()
-            {
-                return BestTilesPlaced < 0 ? -1 : BestTilesPlaced - _table.Total();
-            }
-
-            private bool TryFindFirstTile(out int firstColor, out int firstNumber)
-            {
-                for (int color = 0; color < 4; color++)
-                {
-                    for (int number = 1; number <= 13; number++)
-                    {
-                        if (_remaining.Get((TileColor)color, number) > 0)
+                        if (!Fits(_remaining, option.Tiles))
                         {
-                            firstColor = color;
-                            firstNumber = number;
-                            return true;
+                            continue;
+                        }
+
+                        TileCounts previousRemaining = _remaining;
+                        TileCounts previousNeed = _need;
+                        _remaining = _remaining.Clone();
+                        _need = _need.Clone();
+                        ApplyLayout(_remaining, _need, option.Tiles);
+
+                        SearchResult rest = SearchLayouts(Math.Max(0, pointsNeeded - option.Points));
+                        _remaining = previousRemaining;
+                        _need = previousNeed;
+
+                        if (!rest.IsValid)
+                        {
+                            continue;
+                        }
+
+                        int totalPlaced = option.Tiles.Total() + rest.TilesPlaced;
+                        if (!best.IsValid || totalPlaced > best.TilesPlaced)
+                        {
+                            var layouts = new List<TileCounts>(rest.Layouts.Count + 1) { option.Tiles };
+                            layouts.AddRange(rest.Layouts);
+                            best = new SearchResult(true, totalPlaced, layouts);
                         }
                     }
                 }
 
-                firstColor = -1;
-                firstNumber = 0;
-                return false;
+                int available = GetCount(_remaining, selectedTile);
+                int required = GetCount(_need, selectedTile);
+                if (available > required)
+                {
+                    TileCounts previousRemaining = _remaining;
+                    _remaining = _remaining.Clone();
+                    RemoveAt(_remaining, selectedTile);
+                    SearchResult rest = SearchLayouts(pointsNeeded);
+                    _remaining = previousRemaining;
+                    if (rest.IsValid && (!best.IsValid || rest.TilesPlaced > best.TilesPlaced))
+                    {
+                        best = rest;
+                    }
+                }
+
+                _memo[key] = best;
+                return best;
             }
 
-            private bool CanLeaveTileUnused(int color, int number)
+            private static SearchResult InvalidResult()
             {
-                int remainingCount = _remaining.Get((TileColor)color, number);
-                int tableTilesNotUsed = _table.Get((TileColor)color, number) - _used.Get((TileColor)color, number);
-                return remainingCount - 1 >= tableTilesNotUsed;
+                return new SearchResult(false, 0, new List<TileCounts>());
             }
 
-            private bool AllTableTilesUsed()
+            private static string BuildKey(TileCounts remaining, TileCounts need, int pointsNeeded)
+            {
+                var builder = new StringBuilder();
+                builder.Append(pointsNeeded).Append('|');
+                for (int color = 0; color < 4; color++)
+                {
+                    for (int number = 1; number <= 13; number++)
+                    {
+                        builder.Append(remaining.Get((TileColor)color, number)).Append(',');
+                    }
+                }
+
+                builder.Append(remaining.JokerCount).Append('|');
+                for (int color = 0; color < 4; color++)
+                {
+                    for (int number = 1; number <= 13; number++)
+                    {
+                        builder.Append(need.Get((TileColor)color, number)).Append(',');
+                    }
+                }
+
+                builder.Append(need.JokerCount);
+                return builder.ToString();
+            }
+
+            private static int FindFirstAvailableTile(TileCounts counts)
             {
                 for (int color = 0; color < 4; color++)
                 {
                     for (int number = 1; number <= 13; number++)
                     {
-                        if (_used.Get((TileColor)color, number) < _table.Get((TileColor)color, number))
+                        if (counts.Get((TileColor)color, number) > 0)
+                        {
+                            return color * 13 + number - 1;
+                        }
+                    }
+                }
+
+                return TileTypeCount - 1;
+            }
+
+            private static int GetCount(TileCounts counts, int tileIndex)
+            {
+                if (tileIndex == TileTypeCount - 1)
+                {
+                    return counts.JokerCount;
+                }
+
+                int color = tileIndex / 13;
+                int number = tileIndex % 13 + 1;
+                return counts.Get((TileColor)color, number);
+            }
+
+            private static void RemoveAt(TileCounts counts, int tileIndex)
+            {
+                if (tileIndex == TileTypeCount - 1)
+                {
+                    counts.Remove(new Tile(TileColor.Red, 0, true));
+                    return;
+                }
+
+                int color = tileIndex / 13;
+                int number = tileIndex % 13 + 1;
+                counts.Remove(new Tile((TileColor)color, number));
+            }
+
+            private static bool Fits(TileCounts available, TileCounts layout)
+            {
+                if (layout.JokerCount > available.JokerCount)
+                {
+                    return false;
+                }
+
+                for (int color = 0; color < 4; color++)
+                {
+                    for (int number = 1; number <= 13; number++)
+                    {
+                        if (layout.Get((TileColor)color, number) > available.Get((TileColor)color, number))
                         {
                             return false;
                         }
@@ -187,50 +404,7 @@ namespace Rummilyzer.Core.Models
                 return true;
             }
 
-            private static bool ContainsTile(TileCounts layout, int color, int number)
-            {
-                return layout.Get((TileColor)color, number) > 0;
-            }
-
-            private static bool IsFirstTileInLayout(TileCounts layout, int color, int number)
-            {
-                for (int layoutColor = 0; layoutColor <= color; layoutColor++)
-                {
-                    int maximumNumber = layoutColor == color ? number : 13;
-                    for (int layoutNumber = 1; layoutNumber <= maximumNumber; layoutNumber++)
-                    {
-                        if (layoutColor == color && layoutNumber == number)
-                        {
-                            return true;
-                        }
-
-                        if (layout.Get((TileColor)layoutColor, layoutNumber) > 0)
-                        {
-                            return false;
-                        }
-                    }
-                }
-
-                return false;
-            }
-
-            private bool FitsInRemaining(TileCounts layout)
-            {
-                for (int color = 0; color < 4; color++)
-                {
-                    for (int number = 1; number <= 13; number++)
-                    {
-                        if (layout.Get((TileColor)color, number) > _remaining.Get((TileColor)color, number))
-                        {
-                            return false;
-                        }
-                    }
-                }
-
-                return true;
-            }
-
-            private void Apply(TileCounts layout, bool remove)
+            private static void ApplyLayout(TileCounts remaining, TileCounts need, TileCounts layout)
             {
                 for (int color = 0; color < 4; color++)
                 {
@@ -243,32 +417,23 @@ namespace Rummilyzer.Core.Models
                         }
 
                         var tile = new Tile((TileColor)color, number);
-                        if (remove)
+                        remaining.Remove(tile, amount);
+                        int requiredAmount = need.Get((TileColor)color, number);
+                        if (requiredAmount > 0)
                         {
-                            _remaining.Remove(tile, amount);
-                            _used.Add(tile, amount);
-                        }
-                        else
-                        {
-                            _remaining.Add(tile, amount);
-                            _used.Remove(tile, amount);
+                            need.Remove(tile, Math.Min(amount, requiredAmount));
                         }
                     }
                 }
-            }
 
-            private void SaveBest(int tilesPlaced)
-            {
-                if (BestTilesPlaced >= 0 && tilesPlaced - _table.Total() <= BestRackTiles())
+                if (layout.JokerCount > 0)
                 {
-                    return;
-                }
-
-                BestTilesPlaced = tilesPlaced;
-                BestLayouts = new List<TileCounts>(_currentLayouts.Count);
-                foreach (TileCounts layout in _currentLayouts)
-                {
-                    BestLayouts.Add(layout.Clone());
+                    var joker = new Tile(TileColor.Red, 0, true);
+                    remaining.Remove(joker, layout.JokerCount);
+                    if (need.JokerCount > 0)
+                    {
+                        need.Remove(joker, Math.Min(layout.JokerCount, need.JokerCount));
+                    }
                 }
             }
         }

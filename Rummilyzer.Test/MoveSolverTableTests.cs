@@ -60,7 +60,8 @@ namespace Rummilyzer.Tests
 
             Assert.False(result.IsPossible);
             Assert.Equal(0, result.TilesPlacedFromRack);
-            Assert.Empty(result.Layouts);
+            Assert.Single(result.Layouts);
+            Assert.Equal(TileCountsTextConverter.Parse("1R 2R 3R"), result.Layouts[0]);
             AssertValidSolution(table, rack, result.Layouts);
         }
 
@@ -106,7 +107,8 @@ namespace Rummilyzer.Tests
 
             Assert.False(result.IsPossible);
             Assert.Equal(0, result.TilesPlacedFromRack);
-            Assert.Empty(result.Layouts);
+            Assert.Single(result.Layouts);
+            Assert.Equal(TileCountsTextConverter.Parse("1R 2R 3R 4R 5R 6R"), result.Layouts[0]);
             AssertValidSolution(table, rack, result.Layouts);
         }
 
