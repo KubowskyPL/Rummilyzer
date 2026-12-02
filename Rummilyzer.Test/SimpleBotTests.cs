@@ -51,7 +51,7 @@ namespace Rummilyzer.Tests
 
             Assert.False(finished);
             Assert.True(game.HasMadeFirstLay(0));
-            Assert.Equal(1, game.History.Turns.Count);
+            Assert.Single(game.History.Turns);
             Assert.Equal("10R 11R 12R", game.History.Turns[0].TilesPlayed);
         }
 

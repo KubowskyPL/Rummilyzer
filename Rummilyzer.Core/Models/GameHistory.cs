@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Rummilyzer.Core.Models
 {
@@ -74,6 +75,11 @@ namespace Rummilyzer.Core.Models
         }
     }
 
+    [JsonSerializable(typeof(GameHistory))]
+    internal partial class GameHistoryJsonContext : JsonSerializerContext
+    {
+    }
+
     public static class GameHistoryJson
     {
         public static string Serialize(GameHistory history)
@@ -83,7 +89,7 @@ namespace Rummilyzer.Core.Models
                 throw new ArgumentNullException(nameof(history));
             }
 
-            return JsonSerializer.Serialize(history);
+            return JsonSerializer.Serialize(history, GameHistoryJsonContext.Default.GameHistory);
         }
 
         public static GameHistory Deserialize(string json)
@@ -93,7 +99,7 @@ namespace Rummilyzer.Core.Models
                 throw new ArgumentNullException(nameof(json));
             }
 
-            GameHistory history = JsonSerializer.Deserialize<GameHistory>(json);
+            GameHistory history = JsonSerializer.Deserialize(json, GameHistoryJsonContext.Default.GameHistory);
             if (history == null || history.Turns == null)
             {
                 throw new FormatException("The game history JSON does not contain a valid turns list.");
