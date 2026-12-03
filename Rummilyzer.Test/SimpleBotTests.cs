@@ -56,6 +56,87 @@ namespace Rummilyzer.Tests
         }
 
         [Fact]
+        public void EasyBot_PlaysTheMostTilesAmongAvailableMoves()
+        {
+            var game = new GameState(2, new System.Random(1234));
+            TileCounts rack = game.PlayerRacks[0].Tiles;
+            Clear(rack);
+            rack.Add(new Tile(TileColor.Red, 4));
+            rack.Add(new Tile(TileColor.Red, 5));
+            rack.Add(new Tile(TileColor.Red, 6));
+            rack.Add(new Tile(TileColor.Red, 13));
+            rack.Add(new Tile(TileColor.Blue, 13));
+            rack.Add(new Tile(TileColor.Black, 13));
+            rack.Add(new Tile(TileColor.Orange, 1));
+
+            int maximumTilesPlayed = 0;
+            foreach (Move move in game.GetBestMoves(rack.Total() + 1))
+            {
+                maximumTilesPlayed = System.Math.Max(maximumTilesPlayed, move.TilesPlayed);
+            }
+
+            var easyBot = new SimpleBot(BotDifficulty.Random, new System.Random(5678));
+            easyBot.PlayTurn(game);
+
+            TileCounts tilesPlayed = TileCountsTextConverter.Parse(game.History.Turns[0].TilesPlayed);
+            Assert.Equal(maximumTilesPlayed, tilesPlayed.Total());
+        }
+
+        [Fact]
+        public void EasyBot_AddsRackTileToAnExistingRun()
+        {
+            var game = new GameState(2, new System.Random(1234));
+            TileCounts firstRack = game.PlayerRacks[0].Tiles;
+            Clear(firstRack);
+            firstRack.Add(new Tile(TileColor.Red, 10));
+            firstRack.Add(new Tile(TileColor.Red, 11));
+            firstRack.Add(new Tile(TileColor.Red, 12));
+            firstRack.Add(new Tile(TileColor.Orange, 7));
+            Move openingMove = Assert.Single(game.GetBestMoves(1));
+            game.ApplyMove(openingMove);
+
+            TileCounts secondRack = game.PlayerRacks[1].Tiles;
+            Clear(secondRack);
+            secondRack.Add(new Tile(TileColor.Blue, 10));
+            secondRack.Add(new Tile(TileColor.Blue, 11));
+            secondRack.Add(new Tile(TileColor.Blue, 12));
+            secondRack.Add(new Tile(TileColor.Orange, 8));
+            Move secondOpeningMove = Assert.Single(game.GetBestMoves(1));
+            game.ApplyMove(secondOpeningMove);
+            game.PlayerRacks[0].Tiles.Add(new Tile(TileColor.Red, 9));
+            game.PlayerRacks[0].Tiles.Add(new Tile(TileColor.Black, 1));
+            game.PlayerRacks[0].Tiles.Add(new Tile(TileColor.Black, 2));
+            game.PlayerRacks[0].Tiles.Add(new Tile(TileColor.Black, 3));
+
+            new SimpleBot(BotDifficulty.Random, new System.Random(5678)).PlayTurn(game);
+
+            Assert.Equal(3, game.Table.Layouts.Count);
+            Assert.Equal("9R 10R 11R 12R", TileCountsTextConverter.Format(game.Table.Layouts[0]));
+            Assert.Equal("10B 11B 12B", TileCountsTextConverter.Format(game.Table.Layouts[1]));
+            Assert.Equal("1K 2K 3K", TileCountsTextConverter.Format(game.Table.Layouts[2]));
+            Assert.Equal("9R 1K 2K 3K", game.History.Turns[2].TilesPlayed);
+        }
+
+        [Fact]
+        public void EasyBots_PlayFullGamesWithoutInvalidMoves()
+        {
+            for (int seed = 0; seed < 3; seed++)
+            {
+                var game = new GameState(2, new System.Random(seed));
+                var bots = new[]
+                {
+                    new SimpleBot(BotDifficulty.Random, new System.Random(seed + 100)),
+                    new SimpleBot(BotDifficulty.Random, new System.Random(seed + 200))
+                };
+
+                int turns = new SimpleBot().PlayGame(game, bots, 5000);
+
+                Assert.True(game.IsFinished || turns == 5000);
+                Assert.NotEmpty(game.History.Turns);
+            }
+        }
+
+        [Fact]
         public void PlayGame_DifferentBotDifficultiesCanPlayAgainstEachOther()
         {
             var game = new GameState(2, new System.Random(1234));

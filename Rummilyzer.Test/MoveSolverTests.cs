@@ -64,6 +64,20 @@ namespace Rummilyzer.Tests
         }
 
         [Fact]
+        public void Solve_LargeTileCountsRemainDistinctInMemoizedSearch()
+        {
+            var table = new TileCounts();
+            var rack = new TileCounts();
+            rack.Add(new Tile(TileColor.Red, 1), 10);
+
+            var result = MoveSolver.Solve(table, rack);
+
+            Assert.False(result.IsPossible);
+            Assert.Equal(0, result.TilesPlacedFromRack);
+            Assert.Empty(result.Layouts);
+        }
+
+        [Fact]
         public void Solve_UsesRunAndLeavesUnusableTileOnRack()
         {
             TileCounts table = TileCountsTextConverter.Parse(string.Empty);

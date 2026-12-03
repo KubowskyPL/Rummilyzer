@@ -319,6 +319,56 @@ namespace Rummilyzer.Core.Models
 
             private static string BuildKey(TileCounts remaining, TileCounts need, int pointsNeeded)
             {
+                // Stały układ znaków ogranicza alokacje w najczęściej wykonywanej części wyszukiwania.
+                var key = new char[1 + TileTypeCount * 2];
+                int index = 0;
+                key[index++] = (char)pointsNeeded;
+
+                for (int color = 0; color < 4; color++)
+                {
+                    for (int number = 1; number <= 13; number++)
+                    {
+                        int count = remaining.Get((TileColor)color, number);
+                        if (count > 9)
+                        {
+                            return BuildReadableKey(remaining, need, pointsNeeded);
+                        }
+
+                        key[index++] = (char)('0' + count);
+                    }
+                }
+
+                if (remaining.JokerCount > 9)
+                {
+                    return BuildReadableKey(remaining, need, pointsNeeded);
+                }
+
+                key[index++] = (char)('0' + remaining.JokerCount);
+                for (int color = 0; color < 4; color++)
+                {
+                    for (int number = 1; number <= 13; number++)
+                    {
+                        int count = need.Get((TileColor)color, number);
+                        if (count > 9)
+                        {
+                            return BuildReadableKey(remaining, need, pointsNeeded);
+                        }
+
+                        key[index++] = (char)('0' + count);
+                    }
+                }
+
+                if (need.JokerCount > 9)
+                {
+                    return BuildReadableKey(remaining, need, pointsNeeded);
+                }
+
+                key[index] = (char)('0' + need.JokerCount);
+                return new string(key);
+            }
+
+            private static string BuildReadableKey(TileCounts remaining, TileCounts need, int pointsNeeded)
+            {
                 var builder = new StringBuilder();
                 builder.Append(pointsNeeded).Append('|');
                 for (int color = 0; color < 4; color++)

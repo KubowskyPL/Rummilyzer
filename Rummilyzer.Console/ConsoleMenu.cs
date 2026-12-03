@@ -755,7 +755,7 @@ namespace Rummilyzer.ConsoleApp
                 }
             }
 
-            System.Console.WriteLine("Results: " + count + " games; " + DifficultyName(firstDifficulty) + " wins: " + firstWins + "; " + DifficultyName(secondDifficulty) + " wins: " + secondWins + "; draws: " + draws + "; turn limit reached: " + cappedGames + ".");
+            System.Console.WriteLine("Results: " + count + " games; Player 1 (" + DifficultyName(firstDifficulty) + ") wins: " + firstWins + "; Player 2 (" + DifficultyName(secondDifficulty) + ") wins: " + secondWins + "; draws: " + draws + "; turn limit reached: " + cappedGames + ".");
             System.Console.WriteLine("Average turns per game: " + (totalTurns / (double)count).ToString("F1"));
         }
 
