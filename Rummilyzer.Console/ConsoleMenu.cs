@@ -14,6 +14,7 @@ namespace Rummilyzer.ConsoleApp
         private const int MonteCarloSimulationCount = 12;
         private const int MaximumSimulationTurns = 5000;
         private static GameHistory? _lastHistory;
+        private static string _historyDirectory = Environment.CurrentDirectory;
         private static BotDifficulty _selectedDifficulty = BotDifficulty.Random;
         private static bool _quitRequested;
 
@@ -23,6 +24,7 @@ namespace Rummilyzer.ConsoleApp
             var table = new Table();
             var rack = new Rack();
             bool firstLay = false;
+            bool needsCommandSeparator = false;
 
             PrintHelp();
             while (true)
@@ -30,6 +32,12 @@ namespace Rummilyzer.ConsoleApp
                 if (_quitRequested)
                 {
                     return;
+                }
+
+                if (needsCommandSeparator)
+                {
+                    System.Console.WriteLine();
+                    needsCommandSeparator = false;
                 }
 
                 System.Console.Write("> ");
@@ -44,6 +52,8 @@ namespace Rummilyzer.ConsoleApp
                 {
                     continue;
                 }
+
+                needsCommandSeparator = true;
 
                 string command = parts[0].ToLowerInvariant();
                 try
@@ -112,6 +122,9 @@ namespace Rummilyzer.ConsoleApp
                         case "simulate":
                             RunSimulations(parts);
                             break;
+                        case "jsonpath":
+                            SetHistoryDirectory(parts);
+                            break;
                         case "zapisz":
                         case "save":
                             SaveHistory(parts);
@@ -160,11 +173,14 @@ namespace Rummilyzer.ConsoleApp
             System.Console.WriteLine("  practice                          enter training mode");
             System.Console.WriteLine("  co easy|pro                       select the bot difficulty (easy by default)");
             System.Console.WriteLine("  play [easy|pro]                   play against the selected bot; optional one-game override");
-            System.Console.WriteLine("  simulate <games> [easy|pro] [easy|pro]  compare bot levels");
-            System.Console.WriteLine("  save <file.json>                  save the last game's history");
-            System.Console.WriteLine("  replay <file.json>                replay a saved history");
+            System.Console.WriteLine("  simulate <games> [bot 1] [bot 2]  compare bots (easy|pro; default: easy vs pro)");
+            System.Console.WriteLine("  jsonpath <folder>                 set or show the folder for game history files");
+            System.Console.WriteLine("  save <name>                       save the last game's history as a .json file");
+            System.Console.WriteLine("  replay <name.json>                replay a history from the selected folder");
             System.Console.WriteLine("  quit                              exit the application");
-            System.Console.WriteLine("In play: move <number>, best, analyze <number>, draw, save <file>, quit");
+            System.Console.WriteLine("A combination is either same-number tiles in different colors or consecutive tiles in one color.");
+            System.Console.WriteLine("Each suggested move shows the complete table after that move, split into combinations.");
+            System.Console.WriteLine("In play: move <number>, best, analyze <number>, draw, save <name>, quit");
             System.Console.WriteLine("In replay: next, back, seek <turn>, quit");
             System.Console.WriteLine("Quick example:");
             System.Console.WriteLine("  rack 7R 10B");
@@ -354,10 +370,11 @@ namespace Rummilyzer.ConsoleApp
 
         private static void PrintMove(int index, Move move, TimeSpan calculationTime)
         {
-            System.Console.WriteLine("Move " + index + " | " + move.TilesPlayed + " tiles played | calculation: " + calculationTime.TotalMilliseconds.ToString("F2") + " ms");
-            System.Console.Write("Score " + move.Score + " (" + move.PointsPlayed + " points); tiles from rack: ");
+            System.Console.WriteLine("Move " + index + " | tiles played: " + move.TilesPlayed + " | calculation: " + calculationTime.TotalMilliseconds.ToString("F2") + " ms");
+            System.Console.Write("Score " + move.Score + " (" + move.PointsPlayed + " points); from your rack: ");
             PrintTileCounts(TileCountsTextConverter.Format(move.TilesFromRack));
             System.Console.WriteLine();
+            System.Console.WriteLine("Complete table after this move:");
             PrintLayouts(move.Layouts);
         }
 
@@ -366,8 +383,15 @@ namespace Rummilyzer.ConsoleApp
             for (int index = 0; index < layouts.Count; index++)
             {
                 TileCounts layout = layouts[index];
-                string layoutType = layout.IsValidRun() ? "Run" : layout.IsValidGroup() ? "Group" : layout.JokerCount > 0 ? "Joker layout" : "Invalid layout";
-                System.Console.Write("Layout " + (index + 1) + " (" + layoutType + "): ");
+                bool isRun = layout.IsValidRun();
+                bool isGroup = layout.IsValidGroup();
+                string combinationType = isRun ? "run" : isGroup ? "group" : layout.JokerCount > 0 ? "includes joker" : "invalid combination";
+                if (layout.JokerCount > 0 && (isRun || isGroup))
+                {
+                    combinationType += " with joker";
+                }
+
+                System.Console.Write("Combination " + (index + 1) + " (" + combinationType + "): ");
                 bool hasPrintedTile = false;
 
                 try
@@ -549,7 +573,7 @@ namespace Rummilyzer.ConsoleApp
             _lastHistory = game.History;
             var bot = CreateBot(difficulty, seed + 1);
             System.Console.WriteLine("Game started: you versus " + DifficultyName(difficulty) + " bot.");
-            System.Console.WriteLine("Turn commands: move <number>, best, analyze <number>, draw, save <file>, q (menu), quit (exit).");
+            System.Console.WriteLine("Turn commands: move <number>, best, analyze <number>, draw, save <name>, q (menu), quit (exit).");
 
             while (!game.IsFinished)
             {
@@ -646,7 +670,7 @@ namespace Rummilyzer.ConsoleApp
                     }
                     else if (command == "pomoc" || command == "help")
                     {
-                        System.Console.WriteLine("Use move <number>, best, analyze <number>, draw, save <file>, q, or quit.");
+                        System.Console.WriteLine("Use move <number>, best, analyze <number>, draw, save <name>, q, or quit.");
                     }
                     else
                     {
@@ -670,7 +694,7 @@ namespace Rummilyzer.ConsoleApp
             System.Console.WriteLine(game.WinnerPlayerIndex.HasValue
                 ? "Game over. Player " + (game.WinnerPlayerIndex.Value + 1) + " wins."
                 : "Game over — draw, the bag is empty.");
-            System.Console.WriteLine("Save the history from the main menu with 'save <file>'.");
+            System.Console.WriteLine("Save the history from the main menu with 'save <name>'.");
         }
 
         private static void RunBotGame(BotDifficulty firstDifficulty, BotDifficulty secondDifficulty, int seed)
@@ -681,7 +705,7 @@ namespace Rummilyzer.ConsoleApp
             var bots = new[] { CreateBot(firstDifficulty, seed + 1), CreateBot(secondDifficulty, seed + 2) };
             int turns = new SimpleBot().PlayGame(game, bots, MaximumSimulationTurns);
             PrintGameResult(game, turns);
-            System.Console.WriteLine("Save the last game's history with 'save <file>'.");
+            System.Console.WriteLine("Save the last game's history with 'save <name>'.");
         }
 
         private static void RunSimulations(string[] parts)
@@ -772,11 +796,29 @@ namespace Rummilyzer.ConsoleApp
             System.Console.WriteLine();
         }
 
+        private static void SetHistoryDirectory(string[] parts)
+        {
+            if (parts.Length == 1)
+            {
+                System.Console.WriteLine("History folder: " + _historyDirectory);
+                return;
+            }
+
+            string directory = string.Join(" ", parts, 1, parts.Length - 1).Trim();
+            if (directory.Length == 0 || !Directory.Exists(directory))
+            {
+                throw new DirectoryNotFoundException("The selected history folder does not exist: " + directory);
+            }
+
+            _historyDirectory = Path.GetFullPath(directory);
+            System.Console.WriteLine("History folder set to: " + _historyDirectory);
+        }
+
         private static void SaveHistory(string[] parts, GameHistory? history = null)
         {
             if (parts.Length < 2)
             {
-                throw new ArgumentException("Usage: save <file.json>");
+                throw new ArgumentException("Usage: save <name>");
             }
 
             GameHistory? historyToSave = history ?? _lastHistory;
@@ -785,7 +827,23 @@ namespace Rummilyzer.ConsoleApp
                 throw new InvalidOperationException("There is no game history to save. Start a game with 'play' or 'simulate' first.");
             }
 
-            string path = string.Join(" ", parts, 1, parts.Length - 1);
+            string fileName = string.Join(" ", parts, 1, parts.Length - 1).Trim();
+            if (fileName.Length == 0 || !string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Enter a file name only; use 'jsonpath' to choose the folder.");
+            }
+
+            string extension = Path.GetExtension(fileName);
+            if (extension.Length == 0)
+            {
+                fileName += ".json";
+            }
+            else if (!extension.Equals(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("History file names must use the .json extension.");
+            }
+
+            string path = Path.Combine(_historyDirectory, fileName);
             GameHistoryJson.Save(path, historyToSave);
             System.Console.WriteLine("History saved to: " + path);
         }
@@ -797,7 +855,17 @@ namespace Rummilyzer.ConsoleApp
                 throw new ArgumentException("Usage: replay <file.json>");
             }
 
-            string path = string.Join(" ", parts, 1, parts.Length - 1);
+            string path = string.Join(" ", parts, 1, parts.Length - 1).Trim();
+            if (!Path.IsPathRooted(path))
+            {
+                path = Path.Combine(_historyDirectory, path);
+            }
+
+            if (Path.GetExtension(path).Length == 0)
+            {
+                path += ".json";
+            }
+
             GameHistory history = GameHistoryJson.Load(path);
             var replay = new GameHistoryReplay(history);
             System.Console.WriteLine("History has " + replay.TurnCount + " turns. Use next, back, seek <0-" + replay.TurnCount + ">, q (menu), or quit (exit).");
@@ -889,7 +957,7 @@ namespace Rummilyzer.ConsoleApp
                 return;
             }
 
-            System.Console.WriteLine("Table:");
+            System.Console.WriteLine("Table (all combinations):");
             PrintLayouts(layouts);
         }
     }
